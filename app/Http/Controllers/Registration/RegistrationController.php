@@ -41,7 +41,7 @@ class RegistrationController extends Controller
 
         return Inertia::render('registration/register', [
             'payment_options' => PaymentModes::forPage(),
-            'plans' => MembershipPlan::where('is_active', true)->orderBy('id')->get([
+            'plans' => MembershipPlan::forJoiningForms()->get([
                 'id', 'code', 'name', 'amount', 'installment_count', 'product_category', 'fixed_weight_grams',
             ]),
             'referral' => $referrer ? [

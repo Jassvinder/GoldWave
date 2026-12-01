@@ -377,3 +377,17 @@ test('a cash registration works when the online gateway cannot load (production 
 
     expect(User::where('email', 'livecash@example.test')->first()?->member?->payments->first()?->mode)->toBe('cash');
 });
+
+test('joining forms list the active plans highest amount first (user request 01-12-2026)', function () {
+    MembershipPlan::create(['code' => 'ZZ', 'name' => 'Hidden Plan', 'amount' => 999999, 'product_category' => 'gold', 'is_active' => false]);
+
+    $amounts = fn ($response) => collect($response->inertiaProps('plans'))->pluck('amount')->map(fn ($a) => (float) $a)->all();
+    $expected = MembershipPlan::where('is_active', true)->pluck('amount')->map(fn ($a) => (float) $a)->sortDesc()->values()->all();
+
+    // Join page: highest first, inactive plans left out.
+    expect($amounts($this->get('/join')))->toBe($expected);
+
+    // The member's "Register a New Member" form uses the same order.
+    $member = createActiveMember('ORD-1');
+    expect($amounts($this->actingAs($member->user)->get('/member/register-new')))->toBe($expected);
+});

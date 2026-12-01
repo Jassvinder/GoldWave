@@ -44,7 +44,7 @@ class AssistedRegistrationController extends Controller
 
         return Inertia::render('member/assisted-registration', [
             'payment_options' => PaymentModes::forPage(withWallet: true),
-            'plans' => MembershipPlan::where('is_active', true)->orderBy('id')->get([
+            'plans' => MembershipPlan::forJoiningForms()->get([
                 'id', 'code', 'name', 'amount', 'installment_count', 'product_category', 'fixed_weight_grams',
             ]),
             'wallet_balance' => $this->wallet->availableBalance($member),

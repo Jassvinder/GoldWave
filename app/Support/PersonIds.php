@@ -60,7 +60,7 @@ final class PersonIds
             'limit' => $limit,
             'held' => $held,
             'can_add' => max(0, $limit - $held),
-            'plans' => MembershipPlan::where('is_active', true)->orderBy('id')->get(['id', 'name', 'amount', 'installment_count', 'product_category']),
+            'plans' => MembershipPlan::forJoiningForms()->get(['id', 'name', 'amount', 'installment_count', 'product_category']),
             'payment_options' => [...PaymentModes::forPage(), 'modes' => PaymentModes::NEEDS_APPROVAL],
         ];
     }
