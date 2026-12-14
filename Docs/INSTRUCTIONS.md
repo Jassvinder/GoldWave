@@ -97,7 +97,7 @@ Super Admin also gets: full Admin Dashboard (see below), Admin Member Management
 - It sits left of the bell and shows the current Customer ID with an ID-card icon.
 - The menu lists "Your IDs (n)", each with its Customer ID and plan name, and a tick on the current one.
 - Choosing another ID switches every member page to it, opens its Dashboard, and shows "Switched to GWL…".
-- Login decides the starting ID: a Customer ID + password login opens that ID, and OTP login opens the first active ID.
+- Login decides the starting ID: both a Customer ID + password login and an OTP login (asked for by Customer ID since T-255) open that ID.
 - A person with one ID sees nothing new.
 
 ---
@@ -110,6 +110,7 @@ Super Admin also gets: full Admin Dashboard (see below), Admin Member Management
 - **Which login page after logout / an expired session (T-198, 30-09-2026, user-reported):**
   - A guest on any `/member/*` page, or on a shared page such as `/dashboard` when this browser last logged in as a member, is sent to **`/member/login`**. A member who logs out also lands there. Staff (Super Admin/Admin via `/login`, Store Admins via Store ID) keep going to `/login` on expiry and to `/` on logout.
   - The "last door" is a year-long cookie `goldwave_last_portal` (`App\Support\Portal`), set on every login. It only picks the login page and is never used for access decisions.
+- **Member OTP login and Forgot password by Customer ID (T-255, 08-12-2026):** on `/member/login` (One-Time Code tab) and `/member/password/reset` the only field is **Customer ID** (typed letters become capitals, placeholder `GWL01`), with the hint "The code goes to the email saved on this ID." (Forgot password adds "No email saved? Ask the GoldWave office to reset your password."). After **Send Code** the page shows "A one-time code has been sent to ja\*\*\*@gmail.com." and the code box says "Enter the 6-digit code sent for GWL01. **Change ID**" (back to the first step). An ID with no email shows the "No email is saved for this Customer ID…" error under the field (DOMAIN_LOGIC §2.2).
 - **Member login keyboard order (30-09-2026):** on `/member/login` (Customer ID + Password), Tab from Customer ID goes straight to Password, then the Log in button, and only then the "Forgot password?" link — same explicit `tabIndex` order as `/login`.
 - **Login ↔ registration links (T-236, 18-10-2026, user-requested):** below the forms on `/member/login`, after a divider, is "New to GoldWave? **Register here**", which opens `/join`. Below the `/join` card is "Already a member? **Log in**", which opens `/member/login`. Staff `/login` gets no registration link, because staff accounts are not self-registered.
 - **Payment step (T-196, 30-09-2026, user decision; rule `DOMAIN_LOGIC.md` §10.0):** one shared chooser (`components/payment-mode-picker.tsx`) on `/join`, both assisted registrations and the EMI page. It offers **Cash** and **GPay / UPI** (plus **Store Wallet** / **My Wallet** on assisted registration). Online appears only when switched on.
@@ -199,6 +200,7 @@ Super Admin also gets: full Admin Dashboard (see below), Admin Member Management
 - Invitation/Sponsor Code input; validated sponsor name displayed directly under the code input.
 - Left / Right placement selection.
 - Mobile number, email, name, **gender (required — Male / Female / Other, T-122 19-09-2026)**.
+  - **Email is optional (T-255, 08-12-2026):** labelled "Email (optional)" with the hint "Your own email. Leave it empty if you have none." (on the assisted pages: "The new member's own email…"). Email and mobile may be the same as another member's. The Super Admin / Admin member edit and the dummy-entry assignment dialog also label email "(optional)". On member Assisted Registration, a payer with no email sees the "No email is saved for your ID…" message in place of the wallet code box (DOMAIN_LOGIC §12.2(d) point 7).
 - **Plan choice: two dropdowns, Silver plans and Gold plans (T-211, 06-10-2026, client request; replaces the six plan cards).** The shared `components/plan-picker.tsx` is used on `/join` and on both assisted registration pages (member and admin).
   - Each option shows the marketing name (Silver Start/Prime/Direct, Gold Rise/Elite/Direct; T-154 — the A–F code is never shown) and "₹amount × N months" or "₹amount one-time".
   - **Order (T-253, 01-12-2026, user request):** highest amount first in each dropdown, by the amount shown (the one-time price, or the monthly EMI for an EMI plan), e.g. Gold Elite Direct ₹1,00,000 → Gold Rise Direct → Gold Elite ₹10,000/month → Gold Rise → Gold Rise Lite ₹2,500/month. The "Add ID" plan list uses the same order. One place: the `MembershipPlan::forJoiningForms()` scope. The home page and the Super Admin Membership Plans page keep their own order.
@@ -523,6 +525,10 @@ Security: sensitive financial/profile changes require appropriate authorization 
     - The dialog has "Sponsor (Customer ID)" ("Place under (Customer ID)" for an added ID) with the member's name shown after leaving the field, Left/Right (the other side is preselected), a required Reason and **Move member**. A stale password is asked inside the dialog.
     - When the member can no longer be moved, the dialog shows only the reason: someone joined under it, or it is a later ID of a combined payment ("Change the first one (…); the rest move with it").
     - After the move the page shows "Moved: sponsor GWL01, Right of GWL07." The Network card lists every change under "Sponsor / side changes": old → new, date DD-MM-YYYY, by whom and the reason.
+  - **Delete ID (T-256, 08-12-2026; rules `DOMAIN_LOGIC.md` §2.2a):** Super Admin and company Admin, only while the member is not active yet. A red **Delete** button sits in the header next to Edit / Reset Password.
+    - The dialog says what goes: "This deletes the registration of <name>: its pending payment, EMI schedule and login. This cannot be undone." For a combined request: "This request has n IDs. All n are deleted together." For an added ID of an active person: "Their login and other IDs stay."
+    - When it cannot be deleted, the dialog shows only why (GPay/UPI waiting → reject it on Payment Approvals first; someone placed/sponsored under it).
+    - Otherwise: a required Reason, the password when stale, and **Delete permanently**. Afterwards the page goes to Member Management with "Deleted n pending ID(s)."
   - The EMI card has **Record Cash EMI** (T-242, 15-11-2026: for any active member with an unpaid EMI, Super Admin and company Admin; before, only while blocked). It opens a dialog ("EMI #n · ₹X · due DD-MM-YYYY", or "in advance, due …" for a not-yet-due EMI) with "Cash received — record ₹X". Extra lines appear when the member already submitted a payment for that EMI ("Recording it here approves that payment") and when the member is blocked ("they earn nothing from it"). It settles in the background, like an approval.
 - **Several IDs (T-251 part 3, 28-11-2026):** a hold or block, or its lifting, covers every ID of the person. The message after it adds "The same applies to the other n IDs of this person."
 - **Member side:**

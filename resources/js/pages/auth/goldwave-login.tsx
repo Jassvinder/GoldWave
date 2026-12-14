@@ -18,7 +18,7 @@ type Props = {
 
 /**
  * DOMAIN_LOGIC.md §2.2 — dual login methods, both always available side by
- * side: OTP (mobile-or-email) and Customer ID + password. Rendered inside
+ * side: OTP (asked for by Customer ID since T-255) and Customer ID + password. Rendered inside
  * AuthLayout (name starts with `auth/`, see app.tsx) — do not add an outer
  * centered/Card wrapper here, AuthLayout already provides one.
  */
@@ -26,7 +26,8 @@ export default function GoldWaveLogin({ status }: Props) {
     const [method, setMethod] = useState<'otp' | 'password'>('password');
     const [otpRequested, setOtpRequested] = useState(false);
 
-    const otpForm = useForm({ identifier: '', otp: '' });
+    // T-255 — the code is asked for by Customer ID (members may share an email or mobile).
+    const otpForm = useForm({ customer_id: '', otp: '' });
     const passwordForm = useForm({ customer_id: '', password: '' });
 
     function requestOtp(event: React.FormEvent) {
@@ -143,22 +144,24 @@ export default function GoldWaveLogin({ status }: Props) {
                 {method === 'otp' && !otpRequested && (
                     <form onSubmit={requestOtp} className="flex flex-col gap-4">
                         <div className="grid gap-2">
-                            <Label htmlFor="identifier">
-                                Mobile Number or Email
-                            </Label>
+                            <Label htmlFor="otp_customer_id">Customer ID</Label>
                             <Input
-                                id="identifier"
-                                value={otpForm.data.identifier}
+                                id="otp_customer_id"
+                                value={otpForm.data.customer_id}
                                 onChange={(e) =>
                                     otpForm.setData(
-                                        'identifier',
-                                        e.target.value,
+                                        'customer_id',
+                                        e.target.value.toUpperCase(),
                                     )
                                 }
+                                placeholder="GWL01"
                                 autoFocus
                                 required
                             />
-                            <InputError message={otpForm.errors.identifier} />
+                            <p className="text-muted-foreground text-xs">
+                                The code goes to the email saved on this ID.
+                            </p>
+                            <InputError message={otpForm.errors.customer_id} />
                         </div>
                         <Button type="submit" disabled={otpForm.processing}>
                             {otpForm.processing && <Spinner />}
@@ -170,7 +173,22 @@ export default function GoldWaveLogin({ status }: Props) {
                 {method === 'otp' && otpRequested && (
                     <form onSubmit={verifyOtp} className="flex flex-col gap-4">
                         <p className="text-muted-foreground text-sm">
-                            A code was sent to {otpForm.data.identifier}.
+                            Enter the 6-digit code sent for{' '}
+                            <span className="text-foreground font-medium">
+                                {otpForm.data.customer_id}
+                            </span>
+                            .{' '}
+                            <button
+                                type="button"
+                                className="text-primary underline-offset-4 hover:underline"
+                                onClick={() => {
+                                    otpForm.reset('otp');
+                                    otpForm.clearErrors();
+                                    setOtpRequested(false);
+                                }}
+                            >
+                                Change ID
+                            </button>
                         </p>
                         <div className="grid gap-2">
                             <Label htmlFor="otp">One-Time Code</Label>

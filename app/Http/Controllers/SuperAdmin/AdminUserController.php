@@ -65,7 +65,7 @@ class AdminUserController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'mobile' => ['nullable', 'digits:10', 'unique:users,mobile'],
+            'mobile' => ['nullable', 'digits:10'], // T-255 — mobiles may repeat (members share them).
             'password' => ['required', 'string', 'min:8'],
         ]);
 

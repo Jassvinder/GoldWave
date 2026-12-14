@@ -22,7 +22,8 @@ type Props = {
 export default function GoldWavePasswordReset({ status }: Props) {
     const [step, setStep] = useState<'request' | 'verify' | 'set'>('request');
 
-    const otpForm = useForm({ identifier: '', otp: '' });
+    // T-255 — the code is asked for by Customer ID (members may share an email or mobile).
+    const otpForm = useForm({ customer_id: '', otp: '' });
     const passwordForm = useForm({ password: '', password_confirmation: '' });
 
     function requestOtp(event: React.FormEvent) {
@@ -54,22 +55,26 @@ export default function GoldWavePasswordReset({ status }: Props) {
                 {step === 'request' && (
                     <form onSubmit={requestOtp} className="flex flex-col gap-4">
                         <div className="grid gap-2">
-                            <Label htmlFor="identifier">
-                                Mobile Number or Email
-                            </Label>
+                            <Label htmlFor="customer_id">Customer ID</Label>
                             <Input
-                                id="identifier"
-                                value={otpForm.data.identifier}
+                                id="customer_id"
+                                value={otpForm.data.customer_id}
                                 onChange={(e) =>
                                     otpForm.setData(
-                                        'identifier',
-                                        e.target.value,
+                                        'customer_id',
+                                        e.target.value.toUpperCase(),
                                     )
                                 }
+                                placeholder="GWL01"
                                 autoFocus
                                 required
                             />
-                            <InputError message={otpForm.errors.identifier} />
+                            <p className="text-muted-foreground text-xs">
+                                The code goes to the email saved on this ID. No
+                                email saved? Ask the GoldWave office to reset
+                                your password.
+                            </p>
+                            <InputError message={otpForm.errors.customer_id} />
                         </div>
                         <Button type="submit" disabled={otpForm.processing}>
                             {otpForm.processing && <Spinner />}
@@ -81,7 +86,22 @@ export default function GoldWavePasswordReset({ status }: Props) {
                 {step === 'verify' && (
                     <form onSubmit={verifyOtp} className="flex flex-col gap-4">
                         <p className="text-muted-foreground text-sm">
-                            A code was sent to {otpForm.data.identifier}.
+                            Enter the 6-digit code sent for{' '}
+                            <span className="text-foreground font-medium">
+                                {otpForm.data.customer_id}
+                            </span>
+                            .{' '}
+                            <button
+                                type="button"
+                                className="text-primary underline-offset-4 hover:underline"
+                                onClick={() => {
+                                    otpForm.reset('otp');
+                                    otpForm.clearErrors();
+                                    setStep('request');
+                                }}
+                            >
+                                Change ID
+                            </button>
                         </p>
                         <div className="grid gap-2">
                             <Label htmlFor="otp">One-Time Code</Label>

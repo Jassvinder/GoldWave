@@ -378,34 +378,39 @@ afterEach(function () {
     Carbon::setTestNow();
 });
 
-test('EMI reminders go out 3 days before, on the due date, the day after, then weekly — each exactly once', function () {
+test('EMI reminders go out 3 days before the 1st, on the 1st, when overdue (next 1st), then weekly — each exactly once (T-254)', function () {
     Notification::fake();
-    $member = ntfMember('NTF15', firstDue: '2026-09-17'); // installment #2 is due 17-10-2026
+    $member = ntfMember('NTF15', firstDue: '2026-09-01'); // installment #2 is due 01-10-2026
 
-    ntfRemindersOn('2026-10-13'); // 4 days before — too early
+    ntfRemindersOn('2026-09-27'); // 4 days before — too early
     Notification::assertNothingSent();
 
-    ntfRemindersOn('2026-10-14');
-    ntfRemindersOn('2026-10-14'); // re-running the same day sends nothing more
-    ntfRemindersOn('2026-10-15'); // still the same "upcoming" milestone
+    ntfRemindersOn('2026-09-28');
+    ntfRemindersOn('2026-09-28'); // re-running the same day sends nothing more
+    ntfRemindersOn('2026-09-29'); // still the same "upcoming" milestone
 
     ntfInstallment($member, 2)->update(['status' => 'due']);
-    ntfRemindersOn('2026-10-17');
+    ntfRemindersOn('2026-10-01');
+    ntfRemindersOn('2026-10-31'); // still due all October — no second "due" reminder
 
     ntfInstallment($member, 2)->update(['status' => 'overdue']);
-    ntfRemindersOn('2026-10-18');
-    foreach (['2026-10-19', '2026-10-24'] as $quiet) {
+    ntfRemindersOn('2026-11-01');
+    foreach (['2026-11-02', '2026-11-07'] as $quiet) {
         ntfRemindersOn($quiet);
     }
-    ntfRemindersOn('2026-10-25');
-    ntfRemindersOn('2026-11-01');
+    ntfRemindersOn('2026-11-08');
+    ntfRemindersOn('2026-11-15');
 
     $kinds = Notification::sent($member->user, EmiDueReminder::class)->map(fn (EmiDueReminder $n) => $n->kind)->all();
     expect($kinds)->toBe(['upcoming', 'due', 'overdue', 'overdue', 'overdue']);
 
     $first = Notification::sent($member->user, EmiDueReminder::class)->first();
     expect($first->title())->toBe('EMI due in 3 days');
-    expect($first->body())->toContain('EMI #2')->toContain('₹1,000.00')->toContain('17-10-2026');
+    expect($first->body())->toContain('EMI #2')->toContain('₹1,000.00')->toContain('01-10-2026');
+
+    $due = Notification::sent($member->user, EmiDueReminder::class)->get(1);
+    expect($due->title())->toBe('EMI due this month');
+    expect($due->body())->toContain('01-10-2026')->toContain('31-10-2026');
     expect($first->url())->toBe('/member/emi');
 });
 

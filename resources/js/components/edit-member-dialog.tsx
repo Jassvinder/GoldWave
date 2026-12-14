@@ -99,7 +99,7 @@ export function EditMemberDialog({ member, bankDetails }: Props) {
                     </div>
 
                     <div className="grid gap-2">
-                        <Label htmlFor="edit_email">Email</Label>
+                        <Label htmlFor="edit_email">Email (optional)</Label>
                         <Input
                             id="edit_email"
                             type="email"

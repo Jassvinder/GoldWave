@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -22,7 +23,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 /**
  * @property int $id
  * @property string $name
- * @property string $email
+ * @property string|null $email
  * @property string|null $mobile
  * @property CarbonImmutable|null $contact_changed_at
  * @property Carbon|null $email_verified_at
@@ -111,6 +112,22 @@ class User extends Authenticatable implements PasskeyUser
     public function isCompanyStaff(): bool
     {
         return in_array($this->role, ['super_admin', 'admin'], true);
+    }
+
+    /**
+     * T-255 (DOMAIN_LOGIC.md §2.2 "Member email and mobile") — the roles that log in by email. A staff email is unique
+     * (`users_staff_email_unique`); a member's email is optional and may repeat.
+     */
+    public const STAFF_ROLES = ['super_admin', 'admin', 'store_admin'];
+
+    /**
+     * T-255 — validation for a member's email: optional, may repeat among members, but never a staff login's email.
+     *
+     * @return array<int, mixed>
+     */
+    public static function memberEmailRules(): array
+    {
+        return ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->where(fn ($query) => $query->whereIn('role', self::STAFF_ROLES))];
     }
 
     /** The Store Owner role (`store_admin`, shown as "Store Admin"). */

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\SuperAdmin;
 
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 
 class AssignDummyEntryRequest extends FormRequest
@@ -17,7 +18,7 @@ class AssignDummyEntryRequest extends FormRequest
         return [
             'member_id' => ['required', 'integer', 'exists:members,id'],
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'unique:users,email'],
+            'email' => User::memberEmailRules(), // T-255 — optional, may repeat among members.
             'mobile' => ['nullable', 'string', 'max:20'],
         ];
     }

@@ -201,12 +201,14 @@ Total distributed: ₹750 (15% of ₹5,000). **Edge case:** if the chain is shor
 
 **Given** a member activates a Plan A membership (20 installments) on **17-02-2026**, Future Rate (registration always is, T-116), EMI amount ₹1,000/month.
 **When** the EMI schedule is generated.
-**Then** exactly 20 `emi_installments` rows are created with `due_date` on the activation-date anniversary each month: installment 1 = 17-02-2026, installment 2 = 17-03-2026, installment 3 = 17-04-2026, … installment 20 = 17-09-2027 — **not** the 1st of the month or any other fixed calendar day. All 20 rows start at `status = upcoming` (installment 1 may start `due` if generation happens on/after its own due date — see below).
-**Given** installment 3 (due 17-04-2026) is unpaid.
-**When** the EMI Due Processor runs on 17-04-2026 (the due date itself).
-**Then** installment 3's status becomes `due` (not yet `overdue`).
-**When** the processor runs again on 18-04-2026 (the very next calendar day), still unpaid.
-**Then** installment 3's status becomes `overdue` immediately — **no grace period** — while installment 4 (due 17-05-2026) remains `upcoming`, unaffected by installment 3's lateness. **Regression to test:** paying installment 3 late (after it reached `overdue`) marks only that row `paid` and does **not** shift installment 4's due date (17-05-2026 stays fixed — the schedule never drifts based on actual payment timing, only the original activation-date anniversary).
+> **Changed 08-12-2026 (T-254):** due dates are now the 1st of each month and an EMI is overdue only after its month ends. The numbers below are the updated ones; see also scenario 55.
+
+**Then** exactly 20 `emi_installments` rows are created with `due_date` on the 1st of each month: installment 1 = 01-02-2026 (paid by the registration), installment 2 = 01-03-2026, installment 3 = 01-04-2026, … installment 20 = 01-09-2027.
+**Given** installment 3 (due 01-04-2026) is unpaid.
+**When** the EMI Due Processor runs on 01-04-2026 (the due date itself), and again on 30-04-2026.
+**Then** installment 3's status is `due` (not yet `overdue`).
+**When** the processor runs on 01-05-2026 (its month has ended), still unpaid.
+**Then** installment 3's status becomes `overdue`, while installment 4 (due 01-05-2026) becomes `due`, unaffected by installment 3's lateness. **Regression to test:** paying installment 3 late (after it reached `overdue`) marks only that row `paid` and does **not** shift installment 4's due date (01-05-2026 stays fixed — the schedule never drifts based on actual payment timing).
 
 ### 13. Profile Pending Fields (one-time) + Change Request workflow (NEW 13-09-2026 — pre-coding pass, DOMAIN_LOGIC.md §21 T-012)
 
@@ -756,6 +758,34 @@ Test: `tests/Feature/Members/SeveralIdsPart3Test.php`.
 **Given** another joining was already placed under R. **Then** the change is refused. An active member, an inactive or unknown Customer ID, or the same place again is refused too.
 **Given** a 3-ID request. **Then** choosing ID 2 is refused. Moving ID 1 takes IDs 2 and 3 with it. **Given** an added ID of an existing person. **Then** only its place changes, and its sponsor stays the first ID.
 Test: `tests/Feature/SuperAdmin/ChangePendingPlacementTest.php`.
+
+### 55. EMIs due on the 1st, overdue after the month ends (NEW 08-12-2026 — user decision, DOMAIN_LOGIC.md §5 point 7, T-254)
+
+**Given** M joins Plan A (20 EMIs) and is activated on 17-12-2026. **Then** EMI 1 (paid by the registration) shows 01-12-2026, EMI 2 is due 01-01-2027, EMI 3 01-02-2027, … EMI 20 01-07-2028.
+**When** the daily job runs on 01-01-2027. **Then** EMI 2 is `due`. On 31-01-2027 it is still `due`, and M's earnings are not held. On 01-02-2027, still unpaid, it is `overdue`, and new earnings are held.
+**Reminders:** EMI 2 reminds on 29-12-2026 (3 days before), on 01-01-2027 (due), on 01-02-2027 (overdue) and on 08-02-2027 (7 days later).
+**Repurchase on EMI** approved on 20-12-2026: EMI 1 shows 01-12-2026 and is `due` at once, EMI 2 is 01-01-2027. **Leader assigned** on 20-12-2026: EMI 2 is due 01-12-2026.
+**Existing data on the deploy (08-12-2026):** an unpaid EMI dated 05-12-2026 that was `overdue` moves to 01-12-2026 and becomes `due` again, and its held earnings are released. An `upcoming` EMI dated 20-12-2026 moves to 01-12-2026 and is `due`. A paid EMI only gets its date moved. An EMI dated 15-11-2026 still unpaid stays `overdue` (01-11-2026).
+Test: `tests/Feature/Emi/EmiDueOnFirstTest.php`.
+
+### 56. Member email optional, email/mobile may repeat, OTP by Customer ID (NEW 08-12-2026 — user decision, DOMAIN_LOGIC.md §2.2, T-255)
+
+**Given** upline U (email `u@example.test`, mobile 9876500001) is active. **When** D joins with no email and mobile 9876500001, and E joins with email `u@example.test` and mobile 9876500001. **Then** both registrations are accepted. A member email equal to the Super Admin's email is refused.
+**When** E (GWL21) asks for a login code with Customer ID `GWL21`. **Then** the code goes to `u@example.test` and the page says `u***@example.test`. Entering it logs in as E on GWL21 (not U).
+**When** D (GWL20) asks for a code. **Then**, with SMS not live, it is refused with the "No email is saved…" message and nothing is sent. With SMS live, the code goes by SMS to 9876500001.
+**Forgot password** with `GWL21` → code → new password changes E's login only; U's password is unchanged.
+**Wallet payment code** for a payer with no email and SMS off is refused with the "No email is saved for your ID…" message.
+Unknown, pending or blocked Customer IDs are refused as before. The staff `/login` form ignores a member who shares the email typed.
+Test: `tests/Feature/Auth/MemberEmailOptionalTest.php`.
+
+### 57. Staff delete a not-yet-active ID (NEW 08-12-2026 — user decision, DOMAIN_LOGIC.md §2.2a, T-256)
+
+**Given** P joined today with Cash and is `payment_pending`. **When** the company Admin deletes P with reason "Duplicate entry". **Then** P's member row, pending payment, EMI schedule and login are gone, its tree place is free, and the log has the reason. A member or a Store Admin gets 403.
+**Given** a 3-ID request. **When** Super Admin deletes ID 2. **Then** all 3 IDs and their batch are deleted.
+**Given** Q paid by GPay/UPI with a Ref ID, still waiting. **Then** delete is refused ("Reject the GPay/UPI payment … first"). **When** the payment is rejected. **Then** delete works.
+**Given** someone is placed under R. **Then** delete is refused. An active member is refused.
+**Given** active person A adds an ID that is still unpaid. **When** it is deleted. **Then** A's login and first ID stay.
+Test: `tests/Feature/SuperAdmin/DeletePendingMemberTest.php`.
 
 ## Concurrency Verification (T-020, 15-09-2026)
 

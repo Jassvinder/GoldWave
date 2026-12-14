@@ -41,7 +41,7 @@ class DummyEntryAssignmentController extends Controller
         $action(
             $dummy,
             $request->string('name')->toString(),
-            $request->string('email')->toString(),
+            $request->string('email')->toString() ?: null, // T-255 — optional.
             $request->string('mobile')->toString() ?: null,
             $request->user(),
         );

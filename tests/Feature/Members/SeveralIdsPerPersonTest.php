@@ -77,17 +77,19 @@ test('Customer ID login opens that ID; any of the person\'s Customer IDs works w
         ->and($first->fresh()->user->member->id)->toBe($second->id);
 });
 
-test('OTP login opens the person\'s first active ID', function () {
+test('OTP login opens the ID whose Customer ID was typed (T-255); a pending ID gets no code', function () {
     $user = sipPerson('9876511003');
     sipId($user, 'SIP-B0', 'payment_pending');
-    $firstActive = sipId($user, 'SIP-B1');
-    sipId($user, 'SIP-B2');
+    sipId($user, 'SIP-B1');
+    $second = sipId($user, 'SIP-B2');
 
-    $this->post('/member/login/otp/request', ['identifier' => '9876511003'])->assertSessionHasNoErrors();
-    $this->post('/member/login/otp/verify', ['identifier' => '9876511003', 'otp' => RecordingOtpChannel::$sent['9876511003']])
+    $this->post('/member/login/otp/request', ['customer_id' => 'SIP-B0'])->assertSessionHasErrors('customer_id');
+
+    $this->post('/member/login/otp/request', ['customer_id' => 'SIP-B2'])->assertSessionHasNoErrors();
+    $this->post('/member/login/otp/verify', ['customer_id' => 'SIP-B2', 'otp' => RecordingOtpChannel::$sent['9876511003']])
         ->assertRedirect();
 
-    expect(session(MemberIds::SESSION_KEY))->toBe($firstActive->id);
+    expect(session(MemberIds::SESSION_KEY))->toBe($second->id);
 });
 
 test('Switch ID moves every page to the chosen own active ID and refuses anything else', function () {

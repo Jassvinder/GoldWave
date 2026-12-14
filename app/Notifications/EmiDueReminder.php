@@ -6,8 +6,8 @@ use App\Models\EmiInstallment;
 use App\Support\Dates;
 
 /**
- * Member: reminder for their next payable EMI installment. `$kind` is `upcoming` (3 days before), `due` (the due date),
- * or `overdue` (1 day after, then every 7 days) — see `App\Jobs\SendEmiReminders`.
+ * Member: reminder for their next payable EMI installment. `$kind` is `upcoming` (3 days before), `due` (the 1st of its
+ * month), or `overdue` (the 1st of the next month, then every 7 days, T-254) — see `App\Jobs\SendEmiReminders`.
  */
 class EmiDueReminder extends AppNotification
 {
@@ -27,7 +27,7 @@ class EmiDueReminder extends AppNotification
     {
         return match ($this->kind) {
             'upcoming' => 'EMI due in 3 days',
-            'due' => 'EMI due today',
+            'due' => 'EMI due this month',
             default => 'EMI overdue',
         };
     }
@@ -36,11 +36,12 @@ class EmiDueReminder extends AppNotification
     {
         $amount = '₹'.number_format((float) $this->installment->amount, 2);
         $due = Dates::display($this->installment->due_date);
+        $lastDay = Dates::display($this->installment->due_date->copy()->endOfMonth());
         $no = $this->installment->installment_no;
 
         return match ($this->kind) {
             'upcoming' => "EMI #{$no} of {$amount} is due on {$due}. Pay it from the EMI Schedule page.",
-            'due' => "EMI #{$no} of {$amount} is due today ({$due}). Pay it from the EMI Schedule page.",
+            'due' => "EMI #{$no} of {$amount} is due from {$due}. Pay it by {$lastDay} from the EMI Schedule page so it does not become overdue.",
             default => "EMI #{$no} of {$amount} was due on {$due} and is still unpaid. Please pay it from the EMI Schedule page.",
         };
     }

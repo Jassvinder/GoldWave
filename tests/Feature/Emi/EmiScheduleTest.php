@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\Notification;
 
 /**
  * DOMAIN_LOGIC.md §5 items 7-8, §10, Docs/TEST.md scenario 12. T-005: full
- * emi_installments schedule generation (activation-date-anniversary due
- * dates, no grace period before overdue) and the recurring installment
+ * emi_installments schedule generation (T-254: due on the 1st of each month,
+ * overdue once that month ends) and the recurring installment
  * Payment In flow (online + cash), with the next-due-only ordering rule.
  */
 function createActiveSponsor(string $customerId): Member
@@ -75,7 +75,7 @@ afterEach(function () {
     Carbon::setTestNow();
 });
 
-test('activation generates the full installment schedule on activation-date-anniversary due dates, with installment #1 already paid by the registration payment', function () {
+test('activation generates the full installment schedule due on the 1st of each month (T-254), with installment #1 already paid by the registration payment', function () {
     $member = registerPlanAViaCash('schedule@example.test', '9876510001');
     $registrationPayment = Payment::where('member_id', $member->id)->where('type', 'registration')->firstOrFail();
     $schedule = EmiSchedule::where('member_id', $member->id)->firstOrFail();
@@ -88,16 +88,16 @@ test('activation generates the full installment schedule on activation-date-anni
     $first = $installments->first();
     expect($first->status)->toBe('paid');
     expect($first->payment_id)->toBe($registrationPayment->id);
-    expect($first->due_date->toDateString())->toBe('2026-02-17');
+    expect($first->due_date->toDateString())->toBe('2026-02-01');
 
     $second = $installments[1];
-    expect($second->status)->toBe('upcoming'); // its due date (17-03-2026) hasn't been reached yet.
-    expect($second->due_date->toDateString())->toBe('2026-03-17');
+    expect($second->status)->toBe('upcoming'); // its due date (01-03-2026) hasn't been reached yet.
+    expect($second->due_date->toDateString())->toBe('2026-03-01');
     expect($second->payment_id)->toBeNull();
 
     $third = $installments[2];
     expect($third->status)->toBe('upcoming');
-    expect($third->due_date->toDateString())->toBe('2026-04-17');
+    expect($third->due_date->toDateString())->toBe('2026-04-01');
 });
 
 test('re-activation (idempotency) never duplicates the installment schedule', function () {
@@ -161,7 +161,7 @@ test('T-241: a member can pay upcoming EMIs in advance, one at a time, and the d
     expect($installment(2)->status)->toBe('paid')
         ->and($installment(3)->status)->toBe('paid')
         ->and($installment(4)->status)->toBe('upcoming')
-        ->and($installment(4)->due_date->toDateString())->toBe('2026-05-17');
+        ->and($installment(4)->due_date->toDateString())->toBe('2026-05-01');
 });
 
 test('cash Payment In flow confirms installment #2 and advances the next-due installment to #3', function () {
@@ -234,7 +234,7 @@ test('a member cannot pay another member\'s installment', function () {
         ->assertForbidden();
 });
 
-test('ProcessEmiDueStatuses transitions upcoming to due and due to overdue with no grace period', function () {
+test('ProcessEmiDueStatuses: due for the whole month, overdue from the 1st of the next month (T-254)', function () {
     $member = registerPlanAViaCash('dueprocessor@example.test', '9876510008');
     $schedule = EmiSchedule::where('member_id', $member->id)->firstOrFail();
     $installment2 = EmiInstallment::where('emi_schedule_id', $schedule->id)->where('installment_no', 2)->firstOrFail();
@@ -243,19 +243,19 @@ test('ProcessEmiDueStatuses transitions upcoming to due and due to overdue with 
     expect($installment2->fresh()->status)->toBe('upcoming');
     expect($installment3->fresh()->status)->toBe('upcoming');
 
-    // On the due date itself: becomes 'due', not yet 'overdue' (no grace period, but not late until the next day).
-    Carbon::setTestNow(Carbon::create(2026, 3, 17));
-    (new ProcessEmiDueStatuses)->handle();
-    expect($installment2->fresh()->status)->toBe('due');
-    expect($installment3->fresh()->status)->toBe('upcoming');
+    // On the due date (01-03-2026) and through the last day of March: 'due', not 'overdue'.
+    foreach ([Carbon::create(2026, 3, 1), Carbon::create(2026, 3, 31)] as $day) {
+        Carbon::setTestNow($day);
+        (new ProcessEmiDueStatuses)->handle();
+        expect($installment2->fresh()->status)->toBe('due');
+        expect($installment3->fresh()->status)->toBe('upcoming');
+    }
 
-    // The very next calendar day, still unpaid: becomes 'overdue' immediately.
-    Carbon::setTestNow(Carbon::create(2026, 3, 18));
+    // 01-04-2026, still unpaid: its month has ended, so it is 'overdue'; #3 (due 01-04-2026) is only 'due'.
+    Carbon::setTestNow(Carbon::create(2026, 4, 1));
     (new ProcessEmiDueStatuses)->handle();
     expect($installment2->fresh()->status)->toBe('overdue');
-
-    // Installment #3 (due 17-04-2026) is unaffected by installment #2's lateness.
-    expect($installment3->fresh()->status)->toBe('upcoming');
+    expect($installment3->fresh()->status)->toBe('due');
 });
 
 test('T-242: the company Admin records cash EMIs for a member who never logged in, in advance and one by one', function () {

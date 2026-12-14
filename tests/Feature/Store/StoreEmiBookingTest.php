@@ -94,8 +94,10 @@ test('TEST.md scenario 40: request → approval locks ₹35,000 over 10 declinin
         ->toBe([3850.0, 3815.0, 3780.0, 3745.0, 3710.0, 3675.0, 3640.0, 3605.0, 3570.0, 3535.0]);
     expect(round((float) $installments->sum('amount'), 2))->toBe(36925.0);
     expect($installments[0]->status)->toBe('due');
-    expect($installments[0]->due_date->toDateString())->toBe(now()->toDateString());
+    // T-254 — EMI #1 is due from the 1st of the approval month, EMI #2 on the 1st of the next month.
+    expect($installments[0]->due_date->toDateString())->toBe(now()->startOfMonth()->toDateString());
     expect($installments[1]->status)->toBe('upcoming');
+    expect($installments[1]->due_date->toDateString())->toBe(now()->startOfMonth()->addMonthNoOverflow()->toDateString());
 
     // The member's plan schedule relation never sees it.
     expect($member->fresh()->emiSchedule)->toBeNull();

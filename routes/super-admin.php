@@ -181,6 +181,11 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('super-admin')->na
     Route::post('members/{member}/revert-current-rate', [MemberManagementController::class, 'revertCurrentRate'])->name('members.revert-current-rate');
     // T-251 — Super Admin or the company Admin adds IDs for this member's person (DOMAIN_LOGIC.md §3.4).
     Route::post('members/{member}/add-ids', [MemberManagementController::class, 'addIds'])->name('members.add-ids');
+    // T-256 — Super Admin or the company Admin deletes a not-yet-active ID with its request (DOMAIN_LOGIC.md §2.2a);
+    // asks the password inside the dialog when the last confirmation is older than 5 minutes.
+    Route::delete('members/{member}', [MemberManagementController::class, 'destroy'])
+        ->middleware('password.fresh:300')
+        ->name('members.destroy');
 
     // Company plan-jewellery delivery + bills (T-171).
     Route::get('company-deliveries', [CompanyDeliveryController::class, 'index'])->name('company-deliveries.index');

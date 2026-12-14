@@ -150,8 +150,8 @@ test('scenario 45: a block ends the session, refuses login and cancels pending p
 
     $this->post('/member/login/password', ['customer_id' => 'MR-BLOCK', 'password' => 'password'])
         ->assertSessionHasErrors(['customer_id' => Member::BLOCKED_LOGIN_MESSAGE]);
-    $this->post('/member/login/otp/request', ['identifier' => $member->user->email])
-        ->assertSessionHasErrors(['identifier' => Member::BLOCKED_LOGIN_MESSAGE]);
+    $this->post('/member/login/otp/request', ['customer_id' => 'MR-BLOCK'])
+        ->assertSessionHasErrors(['customer_id' => Member::BLOCKED_LOGIN_MESSAGE]);
 
     expect($request->fresh()->status)->toBe('cancelled')
         ->and((float) $member->fresh()->wallet_balance)->toBe(8000.0);

@@ -2,7 +2,13 @@
 
 Keep only information needed to continue current work. Move durable decisions to their canonical document; remove stale entries when the task closes.
 
-## LATEST (24-11-2026): login welcome banner + Banner Winners (T-248, T-249)
+## LATEST (08-12-2026): client batch T-254…T-256 on branch `emi-1st-email-optional-delete`
+
+- T-254 (EMI due on the 1st), T-255 (email optional, OTP by Customer ID) and T-256 (staff delete a pending ID) done and verified, **not committed**. Two migrations run on deploy (`2026_12_08_000001`, `2026_12_08_000002`).
+- Next: the user reviews / tests locally (`php artisan migrate` first), then commit on the branch and merge to `main`.
+- Deploy only after the 11-ID observation hold is cleared.
+
+## Earlier (24-11-2026): login welcome banner + Banner Winners (T-248, T-249)
 
 - Done locally and verified, **not committed**. The next `.\gw deploy` runs 1 migration (`banner_winners`).
 - Pending with the client: the in-system draw (groups of 100, how to record the draw already held with fewer members). When it is final, the banner should read winners from the draw and the Banner Winners page should be removed (`DOMAIN_LOGIC.md` §8.8).

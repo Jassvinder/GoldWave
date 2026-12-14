@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\EmiInstallment;
 use App\Models\EmiReminderLog;
 use App\Models\EmiSchedule;
 use App\Notifications\EmiDueReminder;
@@ -17,8 +18,8 @@ use Illuminate\Support\Carbon;
 /**
  * T-142 / DOMAIN_LOGIC.md §21 "Notifications, SMS and reminders" — reminds an active member about their **next payable**
  * installment (the earliest unpaid one; later installments cannot be paid ahead anyway, §5 item 8): from 3 days before
- * its due date (`upcoming`), on the due date (`due`), and once it is overdue — the day after, then every 7 days
- * (`overdue_1`, `overdue_8`, `overdue_15`, …). Each (installment, kind) is logged in `emi_reminder_logs` before sending, so
+ * its due date (`upcoming`), on the due date (`due`, the 1st), and once it is overdue — the 1st of the next month
+ * (T-254), then every 7 days (`overdue_1`, `overdue_8`, `overdue_15`, …). Each (installment, kind) is logged in `emi_reminder_logs` before sending, so
  * running the job again — or after a missed day — never reminds twice. A member with no user account is skipped, and a
  * failing email/SMS never stops the run (`Notifier`).
  */
@@ -54,20 +55,21 @@ class SendEmiReminders implements ShouldQueue
             return;
         }
 
-        // Positive = days still to go, 0 = due today, negative = overdue.
-        $daysToDue = (int) round($today->diffInDays(Carbon::parse($next->due_date)->startOfDay(), false));
+        $dueDate = Carbon::parse($next->due_date)->startOfDay();
+        $overdueFrom = EmiInstallment::overdueFrom($dueDate);
 
-        if ($daysToDue > 3) {
-            return;
-        }
-
-        if ($daysToDue >= 1) {
-            [$kind, $logKind] = ['upcoming', 'upcoming'];
-        } elseif ($daysToDue === 0) {
-            [$kind, $logKind] = ['due', 'due'];
-        } else {
-            $milestone = 1 + 7 * intdiv(-$daysToDue - 1, 7);
+        if ($today->gte($overdueFrom)) {
+            // T-254 — overdue from the 1st of the next month: remind that day, then every 7 days (overdue_1, overdue_8, …).
+            $daysOverdue = (int) round($overdueFrom->diffInDays($today));
+            $milestone = 1 + 7 * intdiv($daysOverdue, 7);
             [$kind, $logKind] = ['overdue', "overdue_{$milestone}"];
+        } elseif ($today->gte($dueDate)) {
+            // Due all month: one "due" reminder, on the 1st (or the first run after it).
+            [$kind, $logKind] = ['due', 'due'];
+        } elseif ((int) round($today->diffInDays($dueDate)) <= 3) {
+            [$kind, $logKind] = ['upcoming', 'upcoming'];
+        } else {
+            return;
         }
 
         $log = EmiReminderLog::firstOrCreate(

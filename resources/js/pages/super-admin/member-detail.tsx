@@ -17,6 +17,10 @@ import {
     ChangePlacementDialog,
     type ChangePlacementOptions,
 } from '@/components/change-placement-dialog';
+import {
+    DeletePendingMemberDialog,
+    type DeletePendingOptions,
+} from '@/components/delete-pending-member-dialog';
 import { EditMemberDialog } from '@/components/edit-member-dialog';
 import {
     AddIdsDialog,
@@ -116,6 +120,8 @@ type Props = {
     person_ids: { ids: PersonId[]; add_form: AddIdsForm } | null;
     /** T-252 — Super Admin only, while the member is not active yet. */
     change_placement: ChangePlacementOptions | null;
+    /** T-256 — Super Admin or company Admin, while the ID is not active yet. */
+    delete_pending: DeletePendingOptions | null;
     /** T-252 — every sponsor / place change of this member, newest first. */
     placement_changes: {
         id: number;
@@ -203,6 +209,7 @@ export default function SuperAdminMemberDetail({
     record_cash_emi,
     person_ids,
     change_placement,
+    delete_pending,
     placement_changes,
     can_manage_restrictions,
     can_view_upline_earnings,
@@ -284,13 +291,20 @@ export default function SuperAdminMemberDetail({
                         <CardTitle className="text-2xl">
                             {member.customer_id} — {member.name ?? '—'}
                         </CardTitle>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                             <Badge variant="secondary">{member.status}</Badge>
                             <EditMemberDialog
                                 member={member}
                                 bankDetails={bank_details}
                             />
                             <ResetMemberPasswordDialog member={member} />
+                            {delete_pending && (
+                                <DeletePendingMemberDialog
+                                    memberId={member.id}
+                                    name={member.name}
+                                    options={delete_pending}
+                                />
+                            )}
                         </div>
                     </CardHeader>
                     <CardContent className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
@@ -536,8 +550,7 @@ export default function SuperAdminMemberDetail({
                                             </span>
                                             <span className="text-muted-foreground text-xs">
                                                 {formatDate(change.changed_on)}{' '}
-                                                ·{' '}
-                                                {change.changed_by}
+                                                · {change.changed_by}
                                             </span>
                                         </div>
                                         <p className="text-muted-foreground mt-1 text-xs">

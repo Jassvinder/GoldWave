@@ -10,11 +10,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * DOMAIN_LOGIC.md §5 item 7 — generates every `emi_installments` row for a
- * member's EMI membership on activation-date-anniversary due dates
- * (installment 1 due on the activation date itself; each later installment
- * due the same day-of-month one calendar month on — `addMonthsNoOverflow` so
- * a 31st-of-the-month activation degrades to the shorter month's last day
- * instead of overflowing into the following month). Idempotent: a schedule
+ * member's EMI membership. T-254: each installment is due on the 1st of its
+ * month (installment 1 = the activation month, then one month per
+ * installment; `EmiInstallment::dueDateFor()`). Idempotent: a schedule
  * that already has installments is a no-op, so a retried activation call
  * never duplicates the schedule.
  *
@@ -51,7 +49,7 @@ class GenerateEmiInstallments
             $rows = [];
 
             for ($installmentNo = 1; $installmentNo <= $schedule->total_installments; $installmentNo++) {
-                $dueDate = $activationDate->copy()->addMonthsNoOverflow($installmentNo - 1)->startOfDay();
+                $dueDate = EmiInstallment::dueDateFor($activationDate, $installmentNo - 1);
                 $isFirstInstallment = $installmentNo === 1;
 
                 $rows[] = [
@@ -60,10 +58,8 @@ class GenerateEmiInstallments
                     'due_date' => $dueDate->toDateString(),
                     'amount' => $schedule->installment_amount,
                     'status' => $isFirstInstallment
-                        // DOMAIN_LOGIC.md §5 item 7: no grace period — a due date reached today or
-                        // earlier at generation time is already 'due', never left as 'upcoming'.
                         ? 'paid'
-                        : ($dueDate->lte($today) ? 'due' : 'upcoming'),
+                        : EmiInstallment::unpaidStatusOn($dueDate, $today),
                     'payment_id' => $isFirstInstallment ? $registrationPayment->id : null,
                     'created_at' => now(),
                     'updated_at' => now(),

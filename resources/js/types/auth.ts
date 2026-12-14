@@ -1,7 +1,8 @@
 export type User = {
     id: number;
     name: string;
-    email: string;
+    /** T-255 — a member's email is optional. */
+    email: string | null;
     avatar?: string;
     email_verified_at: string | null;
     two_factor_enabled?: boolean;

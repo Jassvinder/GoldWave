@@ -61,9 +61,9 @@ test('the same owner logging in with Store ID and password lands in the Store Po
 test('OTP login is also a Member-portal login for a Store Owner who is a Member (T-131)', function () {
     dualOwner();
 
-    $this->post('/member/login/otp/request', ['identifier' => '9876500777'])->assertSessionHasNoErrors();
+    $this->post('/member/login/otp/request', ['customer_id' => 'DUAL-1'])->assertSessionHasNoErrors();
     $code = RecordingOtpChannel::$sent['9876500777'];
-    $this->post('/member/login/otp/verify', ['identifier' => '9876500777', 'otp' => $code])->assertRedirect();
+    $this->post('/member/login/otp/verify', ['customer_id' => 'DUAL-1', 'otp' => $code])->assertRedirect();
 
     $this->get('/member/profile')->assertOk();
     $this->get('/admin/sales')->assertForbidden();

@@ -27,7 +27,7 @@ class AssignDummyEntryToLeader
 {
     public function __construct(private readonly GenerateLeaderEmiInstallments $generateLeaderEmiInstallments) {}
 
-    public function __invoke(Member $dummy, string $name, string $email, ?string $mobile, User $operator): Member
+    public function __invoke(Member $dummy, string $name, ?string $email, ?string $mobile, User $operator): Member
     {
         return DB::transaction(function () use ($dummy, $name, $email, $mobile, $operator) {
             $locked = Member::whereKey($dummy->id)->lockForUpdate()->firstOrFail();

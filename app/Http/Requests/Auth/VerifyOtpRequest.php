@@ -17,7 +17,7 @@ class VerifyOtpRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'identifier' => ['required', 'string', 'max:255'],
+            'customer_id' => ['required', 'string', 'max:20'], // T-255 — was the mobile or email.
             'otp' => ['required', 'string', 'size:6'],
         ];
     }

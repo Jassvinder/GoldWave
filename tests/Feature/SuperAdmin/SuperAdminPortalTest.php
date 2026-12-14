@@ -483,12 +483,12 @@ test('a super admin can assign a leader to a dummy entry (S05), and the leader\'
     expect($installments->firstWhere('installment_no', 1)->status)->toBe('paid');
 
     $second = $installments->firstWhere('installment_no', 2);
-    expect($second->status)->toBe('due'); // due "today" (the assignment date) — no grace period, no catch-up for the elapsed months.
-    expect($second->due_date->toDateString())->toBe('2026-12-15');
+    expect($second->status)->toBe('due'); // due from the 1st of the assignment month (T-254) — no catch-up for the elapsed months.
+    expect($second->due_date->toDateString())->toBe('2026-12-01');
 
     $third = $installments->firstWhere('installment_no', 3);
     expect($third->status)->toBe('upcoming');
-    expect($third->due_date->toDateString())->toBe('2027-01-15');
+    expect($third->due_date->toDateString())->toBe('2027-01-01');
 
     Carbon::setTestNow();
 });

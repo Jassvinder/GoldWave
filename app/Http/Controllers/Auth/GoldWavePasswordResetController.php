@@ -28,14 +28,14 @@ class GoldWavePasswordResetController extends Controller
 
     public function requestOtp(RequestOtpRequest $request, RequestPasswordResetOtp $action): RedirectResponse
     {
-        $action($request->string('identifier')->toString());
+        $sentTo = $action($request->string('customer_id')->toString());
 
-        return back()->with('status', 'A one-time code has been sent.');
+        return back()->with('status', "A one-time code has been sent to {$sentTo}.");
     }
 
     public function verifyOtp(VerifyOtpRequest $request, VerifyPasswordResetOtp $action): RedirectResponse
     {
-        $action($request->string('identifier')->toString(), $request->string('otp')->toString());
+        $action($request->string('customer_id')->toString(), $request->string('otp')->toString());
 
         return back()->with('status', 'Code verified — set your new password.');
     }

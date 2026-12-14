@@ -2,14 +2,15 @@
 
 namespace App\Http\Requests\Registration;
 
+use App\Models\User;
 use App\Services\Payments\PaymentModes;
 use App\Support\MemberIds;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * DOMAIN_LOGIC.md §2.1/§3.1: mobile and email are both mandatory (§2.1 point
- * 4). There is deliberately no rate-booking field (T-116, 20-09-2026): every
+ * DOMAIN_LOGIC.md §2.1/§3.1: mobile is mandatory, email optional, neither
+ * unique among members (§2.1 point 4, T-255). There is deliberately no rate-booking field (T-116, 20-09-2026): every
  * EMI plan registers on Future Rate and the member may book at the Current
  * Rate later from the Membership Plan page (§3.0).
  */
@@ -30,8 +31,9 @@ class RegisterMemberRequest extends FormRequest
             'placement_side' => ['required', 'in:left,right'],
             'name' => ['required', 'string', 'max:255'],
             'gender' => ['required', 'in:male,female,other'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'mobile' => ['required', 'digits:10', 'unique:users,mobile'],
+            // T-255 (DOMAIN_LOGIC.md §2.2) — email optional; email and mobile may repeat among members.
+            'email' => User::memberEmailRules(),
+            'mobile' => ['required', 'digits:10'],
             // T-237 — a plan switched Off on Membership Plans cannot be joined (DOMAIN_LOGIC.md §3.3).
             'membership_plan_id' => ['required', 'integer', Rule::exists('membership_plans', 'id')->where('is_active', true)],
             // T-251 — several IDs are paid together by Cash or GPay/UPI only (DOMAIN_LOGIC.md §3.4).

@@ -76,7 +76,7 @@ export function AssignDummyEntryDialog({ dummy }: Props) {
                     </div>
 
                     <div className="grid gap-2">
-                        <Label htmlFor="assign_email">Email</Label>
+                        <Label htmlFor="assign_email">Email (optional)</Label>
                         <Input
                             id="assign_email"
                             type="email"

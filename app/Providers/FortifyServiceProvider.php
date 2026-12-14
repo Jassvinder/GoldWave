@@ -68,10 +68,11 @@ class FortifyServiceProvider extends ServiceProvider
         // the two login types "not merged or mixed together" — Super Admin
         // is untouched, still plain email+password.
         Fortify::authenticateUsing(function (Request $request) {
-            $user = User::where('email', $request->email)->first();
+            // Store Admins use the Store Login and members their Customer ID; only Super Admin and the company Admin
+            // (29-09-2026) use this form. T-255 — members may share an email, so only staff rows are looked at.
+            $user = User::where('email', $request->email)->whereIn('role', ['super_admin', 'admin'])->first();
 
-            // Store Admins use the Store Login; Super Admin and the company Admin (29-09-2026) use this form.
-            if (! $user || $user->isStoreAdmin()) {
+            if (! $user) {
                 return null;
             }
 

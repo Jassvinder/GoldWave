@@ -28,7 +28,7 @@ class UpdateMemberDetails
     public function __invoke(
         Member $member,
         string $name,
-        string $email,
+        ?string $email,
         ?string $mobile,
         ?string $panCard,
         ?string $aadhaarCard,

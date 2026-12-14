@@ -38,8 +38,8 @@ test('a pending (not yet activated) member cannot log in via any method', functi
     $user = User::factory()->create(['role' => 'member', 'mobile' => '9876500010']);
     Member::create(['user_id' => $user->id, 'customer_id' => null, 'status' => 'payment_pending']);
 
-    $this->post('/member/login/otp/request', ['identifier' => $user->mobile])
-        ->assertSessionHasErrors('identifier');
+    $this->post('/member/login/otp/request', ['customer_id' => 'GWL999'])
+        ->assertSessionHasErrors('customer_id');
 
     $this->post('/member/login/password', ['customer_id' => 'GWL999', 'password' => 'GWL999'])
         ->assertSessionHasErrors('customer_id');
@@ -47,7 +47,7 @@ test('a pending (not yet activated) member cannot log in via any method', functi
     $this->assertGuest();
 });
 
-test('OTP login works via either the registered mobile or email, and Customer ID + default password logs in', function () {
+test('OTP login by Customer ID sends the code to the ID\'s email and mobile, and Customer ID + default password logs in', function () {
     $member = createActiveMemberWithLogin('GWL045', 'member045@example.test', '9876500011');
 
     // Customer ID + default password (= Customer ID itself).
@@ -56,17 +56,14 @@ test('OTP login works via either the registered mobile or email, and Customer ID
     $this->assertAuthenticatedAs($member->user);
     auth()->logout();
 
-    // OTP via mobile.
-    $this->post('/member/login/otp/request', ['identifier' => '9876500011'])->assertSessionHasNoErrors();
-    $code = RecordingOtpChannel::$sent['9876500011'];
-    $this->post('/member/login/otp/verify', ['identifier' => '9876500011', 'otp' => $code])->assertRedirect();
-    $this->assertAuthenticatedAs($member->user);
-    auth()->logout();
-
-    // OTP via email — regression: both identifiers must work, not just mobile.
-    $this->post('/member/login/otp/request', ['identifier' => 'member045@example.test'])->assertSessionHasNoErrors();
+    // T-255 — OTP asked for by Customer ID (lower case works too); one code to both the email and the mobile.
+    $this->post('/member/login/otp/request', ['customer_id' => 'gwl045'])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('status', 'A one-time code has been sent to me***@example.test.');
     $code = RecordingOtpChannel::$sent['member045@example.test'];
-    $this->post('/member/login/otp/verify', ['identifier' => 'member045@example.test', 'otp' => $code])->assertRedirect();
+    expect(RecordingOtpChannel::$sent['9876500011'])->toBe($code);
+
+    $this->post('/member/login/otp/verify', ['customer_id' => 'GWL045', 'otp' => $code])->assertRedirect();
     $this->assertAuthenticatedAs($member->user);
 });
 
@@ -83,10 +80,10 @@ test('password reset requires OTP verification first — no bypass, even with th
     expect(Hash::check('GWL050', $member->user->password))->toBeTrue();
 
     // Correct flow: request OTP, verify it, then set password.
-    $this->post('/member/password/otp/request', ['identifier' => 'member050@example.test'])->assertSessionHasNoErrors();
+    $this->post('/member/password/otp/request', ['customer_id' => 'GWL050'])->assertSessionHasNoErrors();
     $code = RecordingOtpChannel::$sent['member050@example.test'];
 
-    $this->post('/member/password/otp/verify', ['identifier' => 'member050@example.test', 'otp' => $code])
+    $this->post('/member/password/otp/verify', ['customer_id' => 'GWL050', 'otp' => $code])
         ->assertSessionHasNoErrors();
 
     $this->post('/member/password/set', [
@@ -102,19 +99,19 @@ test('password reset requires OTP verification first — no bypass, even with th
 test('OTP attempts are capped and an expired code is rejected', function () {
     createActiveMemberWithLogin('GWL060', 'member060@example.test', '9876500013');
 
-    $this->post('/member/login/otp/request', ['identifier' => 'member060@example.test']);
+    $this->post('/member/login/otp/request', ['customer_id' => 'GWL060']);
 
     for ($i = 0; $i < 5; $i++) {
-        $this->post('/member/login/otp/verify', ['identifier' => 'member060@example.test', 'otp' => '000000'])
+        $this->post('/member/login/otp/verify', ['customer_id' => 'GWL060', 'otp' => '000000'])
             ->assertSessionHasErrors('otp');
     }
 
     $correctCode = RecordingOtpChannel::$sent['member060@example.test'];
 
     // Attempts exhausted — even the correct code is now rejected.
-    $this->post('/member/login/otp/verify', ['identifier' => 'member060@example.test', 'otp' => $correctCode])
+    $this->post('/member/login/otp/verify', ['customer_id' => 'GWL060', 'otp' => $correctCode])
         ->assertSessionHasErrors('otp');
 
-    $otp = OtpCode::where('identifier', 'member060@example.test')->latest('id')->first();
+    $otp = OtpCode::where('identifier', 'customer:GWL060')->latest('id')->first();
     expect($otp->consumed_at)->toBeNull();
 });

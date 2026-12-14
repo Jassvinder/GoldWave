@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -24,6 +25,9 @@ use Throwable;
  * T-251 part 3 (§3.4) — the IDs of one combined payment are one request: deleted together or kept together, and the
  * IDs among themselves do not count as "someone under it". The user is deleted only when no ID of theirs is left, so
  * an unpaid "Add ID" never touches the person's other IDs or their login.
+ *
+ * T-256 (§2.2a) — Super Admin or the company Admin can run the same deletion at once for one request (`deleteNow()`),
+ * without the one-month wait and under the same keep rules (a GPay/UPI waiting for approval must be rejected first).
  */
 class PurgeUnpaidRegistrations
 {
@@ -43,7 +47,7 @@ class PurgeUnpaidRegistrations
             ->pluck('id')
             ->each(function (int $memberId) use (&$deleted) {
                 try {
-                    $deleted += $this->purge($memberId);
+                    $deleted += count($this->purge($memberId, monthOldOnly: true));
                 } catch (Throwable $e) {
                     // One bad row never stops the others; it is retried on the next run.
                     Log::warning('Unpaid registration could not be deleted', ['member_id' => $memberId, 'error' => $e->getMessage()]);
@@ -64,6 +68,65 @@ class PurgeUnpaidRegistrations
     {
         return self::groupKeepReason(self::group($member));
     }
+
+    /**
+     * T-256 (DOMAIN_LOGIC.md §2.2a) — what the Member Detail "Delete" dialog shows for a not-yet-active ID: how many IDs
+     * the request holds, whether the person keeps their login (they hold another ID), and why it cannot be deleted.
+     *
+     * @return array{id_count: int, keeps_login: bool, blocker: string|null}
+     */
+    public static function deleteInfo(Member $member): array
+    {
+        $group = self::group($member);
+        $keepsLogin = $member->user_id !== null
+            && Member::where('user_id', $member->user_id)->whereNotIn('id', $group->modelKeys())->exists();
+        $reason = self::groupKeepReason($group);
+
+        return [
+            'id_count' => $group->count(),
+            'keeps_login' => $keepsLogin,
+            'blocker' => $reason === null ? null : self::KEEP_MESSAGES[$reason],
+        ];
+    }
+
+    /**
+     * T-256 — Super Admin or the company Admin deletes a not-yet-active ID now, with its whole request: the monthly
+     * deletion without the one-month wait, under the same rules. Refused with a message when it must be kept.
+     *
+     * @return int how many IDs were deleted
+     */
+    public function deleteNow(Member $member, User $by, string $reason): int
+    {
+        if ($member->is_company_dummy || $member->is_company_root || ! in_array($member->status, self::PENDING_STATUSES, true)) {
+            throw ValidationException::withMessages(['delete' => 'Only an ID that is not active yet can be deleted.']);
+        }
+
+        $keep = self::keepReason($member);
+
+        if ($keep !== null) {
+            throw ValidationException::withMessages(['delete' => self::KEEP_MESSAGES[$keep]]);
+        }
+
+        $ids = $this->purge($member->id, monthOldOnly: false);
+
+        if ($ids === []) {
+            throw ValidationException::withMessages(['delete' => 'This ID could not be deleted: it was paid or changed meanwhile. Reload the page.']);
+        }
+
+        Log::info('Pending ID deleted by staff', [
+            'member_ids' => $ids,
+            'deleted_by' => $by->id,
+            'deleted_by_name' => $by->name,
+            'reason' => $reason,
+        ]);
+
+        return count($ids);
+    }
+
+    public const KEEP_MESSAGES = [
+        'gpay_upi_waiting_for_approval' => 'A GPay/UPI payment is waiting for approval. Reject it on Payment Approvals first, then delete.',
+        'has_members_below' => 'Someone is placed or sponsored under this ID, so it cannot be deleted.',
+    ];
 
     /**
      * The IDs of the member's request: every ID of its combined payment, or just the member.
@@ -104,33 +167,38 @@ class PurgeUnpaidRegistrations
         return $hasDownline ? 'has_members_below' : null;
     }
 
-    /** @return int how many IDs were deleted (0 when the request is kept or already gone) */
-    private function purge(int $memberId): int
+    /**
+     * Deletes the member's whole request, re-checking everything under the lock. `$monthOldOnly` is the monthly job's
+     * age rule; a staff deletion (T-256) skips it.
+     *
+     * @return list<int> the deleted member ids ([] when the request is kept or already gone)
+     */
+    private function purge(int $memberId, bool $monthOldOnly): array
     {
         $proofFiles = [];
 
-        $count = DB::transaction(function () use ($memberId, &$proofFiles): int {
+        $deletedIds = DB::transaction(function () use ($memberId, $monthOldOnly, &$proofFiles): array {
             $member = Member::whereKey($memberId)->first();
 
             if ($member === null) {
-                return 0; // Deleted with an earlier ID of the same request.
+                return []; // Deleted with an earlier ID of the same request.
             }
 
             $group = self::group($member, lock: true);
 
             // Re-checked under the lock: it may have been paid or activated since the list was read.
             $stillUnpaid = $group->every(fn (Member $id) => in_array($id->status, self::PENDING_STATUSES, true)
-                && $id->created_at !== null && $id->created_at->lte(self::cutoff()));
+                && (! $monthOldOnly || ($id->created_at !== null && $id->created_at->lte(self::cutoff()))));
 
             if (! $stillUnpaid || self::groupKeepReason($group) !== null) {
-                return 0;
+                return [];
             }
 
             $ids = $group->modelKeys();
             $payments = Payment::whereIn('member_id', $ids)->get();
 
             if ($payments->contains(fn (Payment $p) => $p->status === 'paid')) {
-                return 0;
+                return [];
             }
 
             $batches = PaymentBatch::whereIn('id', $payments->pluck('payment_batch_id')->filter()->unique())->get();
@@ -158,15 +226,17 @@ class PurgeUnpaidRegistrations
                 User::whereKey($userId)->delete();
             }
 
-            Log::info('Unpaid registration deleted after one month', ['member_ids' => $ids]);
+            if ($monthOldOnly) {
+                Log::info('Unpaid registration deleted after one month', ['member_ids' => $ids]);
+            }
 
-            return count($ids);
+            return array_values($ids);
         });
 
         foreach ($proofFiles as $path) {
             Storage::disk('local')->delete($path);
         }
 
-        return $count;
+        return $deletedIds;
     }
 }

@@ -12,8 +12,9 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * DOMAIN_LOGIC.md §12.2(d) — T-215. Sends the 6-digit code a Member must enter before paying a new member's
- * registration from their own wallet. It always goes to the payer's registered email; with
- * `WALLET_OTP_SMS_ENABLED` it also goes by SMS to the registered mobile. The code is tied to the payer's account
+ * registration from their own wallet. It goes to the payer's registered email; with
+ * `WALLET_OTP_SMS_ENABLED` it also goes by SMS to the registered mobile. With no email saved (T-255) it goes by SMS only,
+ * or is refused when wallet SMS is off. The code is tied to the payer's account
  * (`user:<id>`), never to an address typed into the form.
  */
 class SendWalletPaymentOtp
@@ -23,7 +24,7 @@ class SendWalletPaymentOtp
         private readonly SmsGatewayContract $sms,
     ) {}
 
-    /** @return string the masked email the code went to */
+    /** @return string the masked email (or, with no email, mobile) the code went to */
     public function __invoke(User $payer, ?string $newMemberName, ?string $planName): string
     {
         self::ensureNoHold($payer, 'wallet_otp');
@@ -40,20 +41,45 @@ class SendWalletPaymentOtp
             ]);
         }
 
-        $code = $this->otp->issue($identifier, 'email', 'wallet_payment');
+        $bySms = config('otp.wallet_payment.sms_enabled') && filled($payer->mobile);
 
-        Mail::to($payer->email)->send(new WalletPaymentOtpMail($code, $newMemberName, $planName));
+        if (self::destination($payer) === null) {
+            throw ValidationException::withMessages(['wallet_otp' => self::NO_EMAIL_MESSAGE]);
+        }
 
-        if (config('otp.wallet_payment.sms_enabled') && $payer->mobile) {
+        $code = $this->otp->issue($identifier, filled($payer->email) ? 'email' : 'sms', 'wallet_payment');
+
+        if (filled($payer->email)) {
+            Mail::to($payer->email)->send(new WalletPaymentOtpMail($code, $newMemberName, $planName));
+        }
+
+        if ($bySms) {
             $this->sms->send(
-                $payer->mobile,
+                (string) $payer->mobile,
                 "Your GoldWave wallet payment code is {$code}. It approves paying a new member's registration from your wallet and is valid for 10 minutes. Do not share it with anyone.",
                 'wallet_payment_otp',
             );
         }
 
-        return self::maskEmail($payer->email);
+        return (string) self::destination($payer);
     }
+
+    /**
+     * Where the payer's code goes, masked: their email, or — T-255, email is optional — their mobile when wallet SMS is
+     * on. Null when it cannot be sent anywhere.
+     */
+    public static function destination(User $payer): ?string
+    {
+        if (filled($payer->email)) {
+            return self::maskEmail($payer->email);
+        }
+
+        return config('otp.wallet_payment.sms_enabled') && filled($payer->mobile)
+            ? OtpService::maskMobile((string) $payer->mobile)
+            : null;
+    }
+
+    public const NO_EMAIL_MESSAGE = 'No email is saved for your ID, so a wallet payment code cannot be sent. Ask the GoldWave office to add your email, or pay by Cash or GPay/UPI.';
 
     public static function identifier(User $payer): string
     {

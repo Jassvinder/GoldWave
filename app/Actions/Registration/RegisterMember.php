@@ -105,7 +105,7 @@ class RegisterMember
 
             $user = User::create([
                 'name' => $data['name'],
-                'email' => $data['email'],
+                'email' => $data['email'] ?? null, // T-255 — optional.
                 'mobile' => $data['mobile'],
                 'password' => Str::random(40), // Real password (= Customer ID) is set at activation; member cannot log in before then anyway.
                 'role' => 'member',

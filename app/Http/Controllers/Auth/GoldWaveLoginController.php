@@ -18,7 +18,7 @@ use Inertia\Response;
  * Fortify-scaffolded generic `/login` (left untouched; a plausible fit for a
  * future Admin/Super Admin login, which the source spec never defines — see
  * PROGRESS.md). Two independent methods, both always available: OTP
- * (mobile-or-email) and Customer ID + password.
+ * (by Customer ID since T-255) and Customer ID + password.
  */
 class GoldWaveLoginController extends Controller
 {
@@ -29,14 +29,14 @@ class GoldWaveLoginController extends Controller
 
     public function requestOtp(RequestOtpRequest $request, RequestLoginOtp $action): RedirectResponse
     {
-        $action($request->string('identifier')->toString());
+        $sentTo = $action($request->string('customer_id')->toString());
 
-        return back()->with('status', 'A one-time code has been sent.');
+        return back()->with('status', "A one-time code has been sent to {$sentTo}.");
     }
 
     public function verifyOtp(VerifyOtpRequest $request, VerifyLoginOtp $action): RedirectResponse
     {
-        $action($request->string('identifier')->toString(), $request->string('otp')->toString());
+        $action($request->string('customer_id')->toString(), $request->string('otp')->toString());
         $request->session()->regenerate();
 
         return redirect()->intended(route('dashboard'));

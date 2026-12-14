@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Registration;
 
+use App\Models\User;
 use App\Services\Payments\PaymentModes;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -32,8 +33,9 @@ class AssistedRegisterMemberRequest extends FormRequest
             'placement_side' => ['required', 'in:left,right'],
             'name' => ['required', 'string', 'max:255'],
             'gender' => ['required', 'in:male,female,other'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'mobile' => ['required', 'digits:10', 'unique:users,mobile'],
+            // T-255 (DOMAIN_LOGIC.md §2.2) — email optional; email and mobile may repeat among members.
+            'email' => User::memberEmailRules(),
+            'mobile' => ['required', 'digits:10'],
             // T-237 — a plan switched Off on Membership Plans cannot be joined (DOMAIN_LOGIC.md §3.3).
             'membership_plan_id' => ['required', 'integer', Rule::exists('membership_plans', 'id')->where('is_active', true)],
             // T-251 — several IDs are paid together by Cash or GPay/UPI only; a wallet payment stays one ID (§3.4).

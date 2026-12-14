@@ -53,13 +53,14 @@ class AssistedRegistrationController extends Controller
             // T-162 — this member's permanent link to the public join page with them as sponsor.
             'referral_link' => route('registration.show', ['ref' => $member->referralCode()]),
             // T-215 — the wallet-payment code goes here; a recent email/mobile change holds wallet payments for 48 h.
-            'wallet_otp_email' => SendWalletPaymentOtp::maskEmail($request->user()->email),
-            // T-231 — a Payout Hold also blocks wallet-paid registrations, shown the same way.
+            'wallet_otp_email' => (string) SendWalletPaymentOtp::destination($request->user()),
+            // T-231 — a Payout Hold also blocks wallet-paid registrations, shown the same way. T-255 — so does having no
+            // email to send the code to.
             'wallet_hold_message' => $member->cannotTakeMoneyOut()
                 ? SubmitPayoutRequest::ON_HOLD_MESSAGE
                 : (($holdUntil = $request->user()->walletPaymentHoldUntil())
                     ? SendWalletPaymentOtp::holdMessage($holdUntil->format('d-m-Y h:i A'))
-                    : null),
+                    : (SendWalletPaymentOtp::destination($request->user()) === null ? SendWalletPaymentOtp::NO_EMAIL_MESSAGE : null)),
         ]);
     }
 

@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Actions\Registration\SendWalletPaymentOtp;
 use App\Contracts\OtpChannelContract;
 use App\Models\OtpCode;
+use App\Models\User;
 use App\Services\Otp\EmailOtpChannel;
 use App\Services\Otp\SmsOtpChannel;
 use Illuminate\Contracts\Container\Container;
@@ -26,14 +28,44 @@ class OtpService
     public function __construct(private readonly Container $container) {}
 
     /**
+     * T-255 (DOMAIN_LOGIC.md §2.2) — issues one code under `$identifier` (the Customer ID, not an address: members may
+     * share an email or mobile) and sends it to the user's email, if one is saved, and by SMS to their mobile.
+     * Returns where it went, masked, for the page; the mobile is listed only while SMS really delivers.
+     *
      * @param  'login'|'password_reset'  $purpose
+     * @return list<string>
      */
-    public function request(string $identifier, string $purpose): void
+    public function requestForUser(string $identifier, User $user, string $purpose): array
     {
-        $channelType = $this->detectChannel($identifier);
-        $code = $this->issue($identifier, $channelType, $purpose);
+        $code = $this->issue($identifier, filled($user->email) ? 'email' : 'sms', $purpose);
+        $sentTo = [];
 
-        $this->channelFor($channelType)->send($identifier, $code);
+        if (filled($user->email)) {
+            $this->channelFor('email')->send($user->email, $code);
+            $sentTo[] = SendWalletPaymentOtp::maskEmail($user->email);
+        }
+
+        if (filled($user->mobile)) {
+            $this->channelFor('sms')->send($user->mobile, $code);
+
+            if ($this->smsIsLive()) {
+                $sentTo[] = self::maskMobile($user->mobile);
+            }
+        }
+
+        return $sentTo;
+    }
+
+    /** Whether an SMS really reaches the phone. With the `log` driver (no provider chosen yet) it is only logged. */
+    public function smsIsLive(): bool
+    {
+        return config('notifications.sms_driver') !== 'log';
+    }
+
+    /** `9876543210` → `******3210`. */
+    public static function maskMobile(string $mobile): string
+    {
+        return str_repeat('*', max(0, mb_strlen($mobile) - 4)).mb_substr($mobile, -4);
     }
 
     /**
@@ -99,12 +131,6 @@ class OtpService
         $otp->update(['consumed_at' => now()]);
 
         return true;
-    }
-
-    /** @return 'email'|'sms' */
-    private function detectChannel(string $identifier): string
-    {
-        return filter_var($identifier, FILTER_VALIDATE_EMAIL) ? 'email' : 'sms';
     }
 
     private function channelFor(string $channelType): OtpChannelContract

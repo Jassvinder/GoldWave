@@ -109,15 +109,16 @@ export default function Terms(props: LegalPageProps) {
                         confirmed it.
                     </li>
                     <li>
-                        Your first EMI is due on your activation date, and each
-                        next EMI on the same date of the following months. You
-                        pay the earliest unpaid EMI, or all remaining EMIs at
-                        once.
+                        Every EMI is due on the 1st of its month: your first EMI
+                        belongs to your activation month, and each next EMI to
+                        the following months. You pay the earliest unpaid EMI,
+                        or all remaining EMIs at once.
                     </li>
                     <li>
-                        An EMI not paid by its due date becomes overdue the next
-                        day. While any EMI is overdue, all your new earnings are
-                        held and are released after you pay.
+                        An EMI not paid by the end of its month becomes overdue
+                        on the 1st of the next month. While any EMI is overdue,
+                        all your new earnings are held and are released after
+                        you pay.
                     </li>
                     <li>
                         All confirmed payments are final — see the{' '}

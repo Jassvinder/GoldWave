@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
  *
  * - **Approve** prices the piece at the **approval day's** rate (`QuoteStoreEmiBooking`), holds it (stock − 1), and
  *   creates an ordinary Current Rate `emi_schedules` row of `kind = store_repurchase` with its 10 or 20 installments
- *   (EMI #1 due today, then monthly) and a `booked` event carrying the remaining value and pending count, so every EMI
+ *   (EMI #1 due from the 1st of the approval month, then the 1st of each month — T-254) and a `booked` event carrying the remaining value and pending count, so every EMI
  *   rule — payment, "Pay All Remaining EMIs", overdue hold, reminders — works on it unchanged.
  * - **Cancel** needs a message; nothing was held, so nothing is released.
  *
@@ -60,12 +60,15 @@ class DecideStoreEmiBooking
             ]);
 
             foreach ($amounts as $i => $amount) {
+                // T-254 — EMI #1 is due from the 1st of the approval month (payable at once), the rest on later 1sts.
+                $dueDate = EmiInstallment::dueDateFor($today, $i);
+
                 EmiInstallment::create([
                     'emi_schedule_id' => $schedule->id,
                     'installment_no' => $i + 1,
-                    'due_date' => $today->copy()->addMonthsNoOverflow($i)->toDateString(),
+                    'due_date' => $dueDate->toDateString(),
                     'amount' => $amount,
-                    'status' => $i === 0 ? 'due' : 'upcoming',
+                    'status' => EmiInstallment::unpaidStatusOn($dueDate, $today),
                 ]);
             }
 

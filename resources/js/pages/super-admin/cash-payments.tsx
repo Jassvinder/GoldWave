@@ -41,7 +41,7 @@ type PendingPayment = {
     member_id: number;
     member: {
         customer_id: string | null;
-        user: { name: string; email: string } | null;
+        user: { name: string; email: string | null } | null;
         /** T-252 — the joining's sponsor and place. */
         placement_side: 'left' | 'right' | null;
         sponsor: { customer_id: string | null } | null;
@@ -389,7 +389,9 @@ const pendingColumns: DataTableColumn<PendingPayment>[] = [
                     {row.member?.user?.name ?? 'Unknown member'}
                 </div>
                 <div className="text-muted-foreground text-xs">
-                    {row.member?.customer_id ?? row.member?.user?.email}
+                    {row.member?.customer_id ??
+                        row.member?.user?.email ??
+                        'Not active yet'}
                 </div>
             </div>
         ),

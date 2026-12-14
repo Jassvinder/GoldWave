@@ -38,8 +38,9 @@ class ProcessEmiDueStatuses implements ShouldQueue
             ->whereDate('due_date', '<=', $today)
             ->update(['status' => 'due']);
 
+        // T-254 (§5 point 7) — due for its whole month: overdue only once its month has ended (due before this month).
         EmiInstallment::where('status', 'due')
-            ->whereDate('due_date', '<', $today)
+            ->whereDate('due_date', '<', now()->startOfMonth()->toDateString())
             ->update(['status' => 'overdue']);
 
         // T-185b (DOMAIN_LOGIC.md §16.13 point 3) — a Repurchase on EMI with 3 overdue EMIs breaks at once.

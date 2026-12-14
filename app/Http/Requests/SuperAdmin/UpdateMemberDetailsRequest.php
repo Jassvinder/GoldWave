@@ -2,9 +2,8 @@
 
 namespace App\Http\Requests\SuperAdmin;
 
-use App\Models\Member;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 /**
  * T-106 (17-09-2026) — Super Admin's direct Member edit form. Per the user's
@@ -25,12 +24,9 @@ class UpdateMemberDetailsRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $member = $this->route('member');
-        $userId = $member instanceof Member ? $member->user_id : null;
-
         return [
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($userId)],
+            'email' => User::memberEmailRules(), // T-255 — optional, may repeat among members.
             'mobile' => ['nullable', 'string', 'max:20'],
             'gender' => ['nullable', 'in:male,female,other'],
             'pan_card' => ['nullable', 'string', 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]$/'],

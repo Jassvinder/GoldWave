@@ -33,7 +33,8 @@ class TwoFactorChallengeTest extends TestCase
             'confirmPassword' => true,
         ]);
 
-        $user = User::factory()->withTwoFactor()->create();
+        // T-255 — the email + password form is for Super Admin / company Admin only.
+        $user = User::factory()->withTwoFactor()->create(['role' => 'admin']);
 
         $this->post(route('login'), [
             'email' => $user->email,

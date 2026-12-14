@@ -60,7 +60,7 @@ class RegisterMemberIds
 
                 $user = User::create([
                     'name' => $data['name'],
-                    'email' => $data['email'],
+                    'email' => $data['email'] ?? null, // T-255 — optional.
                     'mobile' => $data['mobile'],
                     'password' => Str::random(40), // Set to ID 1's Customer ID at activation, as for any registration.
                     'role' => 'member',

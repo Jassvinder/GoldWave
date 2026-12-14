@@ -143,7 +143,7 @@ class GenerateDailyDummyEntries
         EmiInstallment::create([
             'emi_schedule_id' => $schedule->id,
             'installment_no' => 1,
-            'due_date' => now()->toDateString(),
+            'due_date' => EmiInstallment::dueDateFor(now(), 0)->toDateString(), // T-254: 1st of the month.
             'amount' => $rateBooking['installment_amount'],
             'status' => 'paid',
             'payment_id' => $payment->id,

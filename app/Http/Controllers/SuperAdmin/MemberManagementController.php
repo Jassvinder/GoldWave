@@ -8,6 +8,7 @@ use App\Actions\Emi\RevertCurrentRateBooking;
 use App\Actions\Members\ChangePendingPlacement;
 use App\Actions\Members\RecordCashEmiByStaff;
 use App\Actions\Profile\VerifyMemberBankDetail;
+use App\Actions\Registration\PurgeUnpaidRegistrations;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Members\AddMemberIdsRequest;
 use App\Http\Requests\SuperAdmin\ChangePendingPlacementRequest;
@@ -229,6 +230,11 @@ class MemberManagementController extends Controller
                     'blocker' => app(ChangePendingPlacement::class)->blocker($member),
                 ]
                 : null,
+            // T-256 — Super Admin or the company Admin, while the ID is not active yet: the "Delete" dialog's facts.
+            'delete_pending' => in_array($member->status, PurgeUnpaidRegistrations::PENDING_STATUSES, true)
+                && ! $member->is_company_dummy && ! $member->is_company_root
+                ? PurgeUnpaidRegistrations::deleteInfo($member)
+                : null,
             'placement_changes' => $member->placementChanges()
                 ->with(['oldSponsor:id,customer_id', 'newSponsor:id,customer_id', 'oldParent:id,customer_id', 'newParent:id,customer_id', 'changedBy:id,name'])
                 ->orderByDesc('id')
@@ -326,7 +332,7 @@ class MemberManagementController extends Controller
         $action(
             $member,
             $request->string('name')->toString(),
-            $request->string('email')->toString(),
+            $request->string('email')->toString() ?: null, // T-255 — optional.
             $request->string('mobile')->toString() ?: null,
             $request->string('pan_card')->toString() ?: null,
             $request->string('aadhaar_card')->toString() ?: null,
@@ -398,6 +404,17 @@ class MemberManagementController extends Controller
         $moved->load(['sponsor', 'placementParent']);
 
         return back()->with('status', "Moved: sponsor {$moved->sponsor?->customer_id}, ".ucfirst($side)." of {$moved->placementParent?->customer_id}.");
+    }
+
+    /** T-256 (DOMAIN_LOGIC.md §2.2a) — Super Admin or the company Admin deletes a not-yet-active ID with its whole request. */
+    public function destroy(Member $member, Request $request, PurgeUnpaidRegistrations $purge): RedirectResponse
+    {
+        $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']]);
+
+        $count = $purge->deleteNow($member, $request->user(), $request->string('reason')->toString());
+
+        return redirect()->route('super-admin.members.index')
+            ->with('status', $count === 1 ? 'Deleted 1 pending ID.' : "Deleted {$count} pending IDs.");
     }
 
     /** T-242 (DOMAIN_LOGIC.md §5 item 10) — the member's earliest unpaid EMI, received in cash at the office. */

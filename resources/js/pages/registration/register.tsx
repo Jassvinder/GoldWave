@@ -291,7 +291,12 @@ export default function Register({
 
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div className="grid gap-2">
-                                    <Label htmlFor="email">Email</Label>
+                                    <Label htmlFor="email">
+                                        Email{' '}
+                                        <span className="text-muted-foreground font-normal">
+                                            (optional)
+                                        </span>
+                                    </Label>
                                     <Input
                                         id="email"
                                         type="email"
@@ -302,8 +307,11 @@ export default function Register({
                                                 e.target.value,
                                             )
                                         }
-                                        required
                                     />
+                                    <p className="text-muted-foreground text-xs">
+                                        Your own email. Leave it empty if you
+                                        have none.
+                                    </p>
                                     <InputError message={form.errors.email} />
                                 </div>
                                 <div className="grid gap-2">
